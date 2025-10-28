@@ -31,6 +31,14 @@ $admin_phone = $admin['phone'];
 </head>
 <body class="bg-gray-100 text-gray-900">
 
+    <?php include 'navbar.php'; ?>
+    
+    <div class="flex min-h-screen">
+        <!-- Sidebar -->
+        <?php include 'admin-sidebar.php'; ?>
+        
+        <!-- Main Content -->
+        <main class="flex-1">
     <div class="container mx-auto p-6">
         <h1 class="text-3xl font-bold text-blue-900 text-center">Admin Profile</h1>
         <div class="bg-white shadow-md rounded-lg p-6 mt-6 text-center">
@@ -45,6 +53,8 @@ $admin_phone = $admin['phone'];
                 <a href="logout.php" class="px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-500">Logout</a>
             </div>
         </div>
+    </div>
+        </main>
     </div>
 
 </body>

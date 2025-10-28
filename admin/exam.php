@@ -2,7 +2,11 @@
 session_start();
 require_once '../includes/db.php';
 
-
+// Check if admin is logged in
+if (!isset($_SESSION['admin_id'])) {
+    header("Location: admin_login.php");
+    exit();
+}
 
 // Handle editing an exam
 if (isset($_POST['edit_exam'])) {
@@ -57,10 +61,13 @@ $exams = $conn->query($sql)->fetchAll(PDO::FETCH_ASSOC);
 </head>
 
 <body class="bg-gray-100">
-  <div class="flex">
+  <?php include 'navbar.php'; ?>
+  <div class="flex min-h-screen">
     <!-- Sidebar -->
- 
-    <body class="bg-blue-50 min-h-screen flex flex-col items-center p-6">
+    <?php include 'admin-sidebar.php'; ?>
+    
+    <!-- Main Content -->
+    <main class="flex-1 bg-blue-50 min-h-screen flex flex-col items-center p-6">
   <div class="w-full max-w-6xl bg-white shadow-lg rounded-xl p-8">
     
     <!-- Header Section -->
@@ -190,9 +197,10 @@ $exams = $conn->query($sql)->fetchAll(PDO::FETCH_ASSOC);
       document.getElementById('course').value = '';
       document.getElementById('exam_date').value = '';  
       document.getElementById('duration').value = '';
-      
       document.getElementById('add_button').classList.remove('hidden');
       document.getElementById('edit_button').classList.add('hidden');
     }
   </script>
+</main>
+</div>
 </body>

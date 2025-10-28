@@ -2,6 +2,12 @@
 session_start();
 require_once '../includes/db.php';
 
+// Check if admin is logged in
+if (!isset($_SESSION['admin_id'])) {
+    header("Location: admin_login.php");
+    exit();
+}
+
 // Dummy Lecturer Report Data (replace with actual queries as needed)
 $coursesTaught      = 5;        // Number of courses taught by the lecturer
 $avgEvaluation      = 4.2;      // Average evaluation score (out of 5)
@@ -47,55 +53,10 @@ $login_time = $_SESSION['login_time'];
   </style>
 </head>
 <body class="bg-gray-100">
-  <div class="flex">
+  <?php include 'navbar.php'; ?>
+  <div class="flex min-h-screen">
     <!-- Sidebar -->
-    <aside class="w-64 bg-white h-screen p-5">
-      <h2 class="text-2xl font-bold text-blue-600">Mawego Technical Dashboard</h2>
-      <nav class="mt-5">
-        <ul>
-          <li class="p-3 mt-2 hover:bg-gray-200 rounded-lg cursor-pointer">
-            <a href="dashboard.php">
-              <i class="fas fa-tachometer-alt mr-2 text-black"></i> Dashboard
-            </a>
-          </li>
-          <li class="p-3 mt-2 hover:bg-gray-200 rounded-lg cursor-pointer">
-            <a href="lecturer_courses.php">
-              <i class="fas fa-book mr-2 text-black"></i> Courses Taught
-            </a>
-          </li>
-          <li class="p-3 mt-2 hover:bg-gray-200 rounded-lg cursor-pointer">
-            <a href="lecturer_evaluations.php">
-              <i class="fas fa-star mr-2 text-black"></i> Evaluations
-            </a>
-          </li>
-          <li class="p-3 mt-2 hover:bg-gray-200 rounded-lg cursor-pointer">
-            <a href="publications.php">
-              <i class="fas fa-file-alt mr-2 text-black"></i> Publications
-            </a>
-          </li>
-          <li class="p-3 mt-2 hover:bg-gray-200 rounded-lg cursor-pointer">
-            <a href="research.php">
-              <i class="fas fa-flask mr-2 text-black"></i> Research Grants
-            </a>
-          </li>
-          <li class="p-3 mt-2 hover:bg-gray-200 rounded-lg cursor-pointer">
-            <a href="reports.php">
-              <i class="fas fa-chart-line mr-2 text-black"></i> Reports
-            </a>
-          </li>
-          <li class="p-3 mt-2 hover:bg-gray-200 rounded-lg cursor-pointer">
-            <a href="settings.php">
-              <i class="fas fa-cog mr-2 text-black"></i> Settings
-            </a>
-          </li>
-          <li class="p-3 mt-2 bg-red-600 text-white rounded-lg cursor-pointer">
-            <a href="logout.php">
-              <i class="fas fa-sign-out-alt mr-2 text-white"></i> Logout
-            </a>
-          </li>
-        </ul>
-      </nav>
-    </aside>
+    <?php include 'admin-sidebar.php'; ?>
     <!-- Main Content -->
     <main class="flex-1 p-6">
       <h1 class="text-3xl font-bold mb-4">Lecturer Reports</h1>
@@ -225,5 +186,7 @@ $login_time = $_SESSION['login_time'];
       }
     });
   </script>
+    </main>
+  </div>
 </body>
 </html>

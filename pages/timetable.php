@@ -71,10 +71,9 @@ $stmt->execute();
 $units = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Fetch available courses for the dropdown
-$stmt = $pdo->prepare("SELECT course FROM timetable WHERE id = :id");
-$stmt->bindParam(':id', $id);
+$stmt = $conn->prepare("SELECT DISTINCT course FROM timetables ORDER BY course");
 $stmt->execute();
-
+$courses = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 // Fetch timetable data, ordered by course, day, and time
 $stmt = $conn->prepare("SELECT t.*, t.id as timetable_id FROM timetables t ORDER BY t.course, t.day, t.time");

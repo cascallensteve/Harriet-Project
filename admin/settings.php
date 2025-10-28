@@ -2,6 +2,12 @@
 session_start();
 require_once __DIR__ . '/../includes/db.php'; // Ensure this file returns a PDO instance in $conn
 
+// Check if admin is logged in
+if (!isset($_SESSION['admin_id'])) {
+    header("Location: admin_login.php");
+    exit();
+}
+
 $admin_id = isset($_SESSION['admin_id']) ? $_SESSION['admin_id'] : 1;
 
 // Fetch admin data
@@ -692,4 +698,6 @@ $loginHistory = $loginHistoryStmt->fetchAll(PDO::FETCH_ASSOC);
   // Start the timer
   resetInactivityTimer();
 
-  </scripts>
+  </script>
+    </main>
+  </div>

@@ -3,41 +3,50 @@ session_start();
 include '../includes/db.php';
 
 if (!isset($_SESSION['student_id'])) {
-    header("Location: student_login.php");
+    header("Location: login.php");
     exit();
 }
 
 $student_id = $_SESSION['student_id'];
 
-// Fetch student's fee details
-$query = "SELECT * FROM fees WHERE student_id = :student_id";
-$stmt = $conn->prepare($query);
-$stmt->bindParam(':student_id', $student_id);
-$stmt->execute();
-$student_fee = $stmt->fetch(PDO::FETCH_ASSOC);
-
 // Fetch student details
-$query = "SELECT * FROM students WHERE id = :student_id";
+$query = "SELECT * FROM students WHERE student_id = ?";
 $stmt = $conn->prepare($query);
-$stmt->bindParam(':student_id', $student_id);
-$stmt->execute();
+$stmt->execute([$student_id]);
 $student = $stmt->fetch(PDO::FETCH_ASSOC);
 
-// Fetch school details
-$query = "SELECT * FROM school_info LIMIT 1";
-$stmt = $conn->prepare($query);
-$stmt->execute();
-$school = $stmt->fetch(PDO::FETCH_ASSOC);
+// Fetch all fee records for this student from the new student_fees table
+$student_fees = [];
+try {
+    $query = "SELECT * FROM student_fees WHERE student_id = ? ORDER BY created_at DESC";
+    $stmt = $conn->prepare($query);
+    $stmt->execute([$student_id]);
+    $student_fees = $stmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (Exception $e) {
+    $student_fees = [];
+}
 
+// Calculate totals
+$total_fees_amount = 0;
+$total_paid_amount = 0;
+$total_balance = 0;
 
-$query = "SELECT * FROM semester_fees ORDER BY semester";
+foreach ($student_fees as $fee) {
+    $total_fees_amount += $fee['total_fees'];
+    $total_paid_amount += $fee['amount_paid'];
+    $total_balance += $fee['balance_due'];
+}
 
-// Fetch semester-wise fee breakdown
-$query = "SELECT * FROM semester_fees WHERE student_id = :student_id ORDER BY semester";
-$stmt = $conn->prepare($query);
-$stmt->bindParam(':student_id', $student_id);
-$stmt->execute();
-$semester_fees = $stmt->fetchAll(PDO::FETCH_ASSOC);
+// Fetch payment history
+$payments = [];
+try {
+    $query = "SELECT * FROM fee_payments WHERE student_id = ? ORDER BY payment_date DESC LIMIT 10";
+    $stmt = $conn->prepare($query);
+    $stmt->execute([$student_id]);
+    $payments = $stmt->fetchAll(PDO::FETCH_ASSOC);
+} catch (Exception $e) {
+    $payments = [];
+}
 ?>
 
 <!DOCTYPE html>
@@ -45,292 +54,262 @@ $semester_fees = $stmt->fetchAll(PDO::FETCH_ASSOC);
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Student Fee Details | <?= $school['name'] ?? 'School Portal' ?></title>
+    <title>My Fees | Mawego TTC Student Portal</title>
     <script src="https://cdn.tailwindcss.com"></script>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
+        body {
+            font-family: 'Poppins', sans-serif;
+        }
+        .fade-in {
+            animation: fadeIn 0.5s ease-in;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .stat-card {
+            transition: all 0.3s ease;
+        }
+        .stat-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+    </style>
 </head>
-<body class="bg-gray-100 min-h-screen">
-    <!-- Header with school info -->
-    <header class="bg-blue-600 text-white p-4 shadow-md">
-        <div class="container mx-auto flex justify-between items-center">
-            <div class="flex items-center space-x-2">
-                <?php if (isset($school['logo']) && !empty($school['logo'])) { ?>
-                    <img src="<?= $school['logo'] ?>" alt="School Logo" class="h-12 w-12 rounded-full">
-                <?php } else { ?>
-                    <i class="fas fa-graduation-cap text-3xl"></i>
-                <?php } ?>
-                <div>
-                    <h1 class="text-xl font-bold"><?= $school['name'] ?? 'School Portal' ?></h1>
-                    <p class="text-sm opacity-80"><?= $school['motto'] ?? 'Education for Excellence' ?></p>
-                </div>
+<body class="bg-gradient-to-br from-slate-50 to-slate-100">
+    <!-- Navigation -->
+    <nav class="bg-gradient-to-r from-blue-600 to-blue-800 text-white shadow-lg">
+        <div class="container mx-auto px-4 py-4 flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <i class="fas fa-graduation-cap text-2xl"></i>
+                <h1 class="text-2xl font-bold">Mawego TTC</h1>
             </div>
-            <div class="text-sm text-right">
-                <p><?= $school['address'] ?? '' ?></p>
-                <p><?= $school['phone'] ?? '' ?> | <?= $school['email'] ?? '' ?></p>
+            <div class="flex items-center space-x-4">
+                <span class="text-sm">Welcome, <?= htmlspecialchars($student['full_name'] ?? 'Student') ?></span>
+                <a href="students_dashboard.php" class="hover:bg-blue-700 px-4 py-2 rounded transition">
+                    <i class="fas fa-home mr-2"></i>Dashboard
+                </a>
+                <a href="logout.php" class="hover:bg-red-600 px-4 py-2 rounded transition">
+                    <i class="fas fa-sign-out-alt mr-2"></i>Logout
+                </a>
             </div>
         </div>
-    </header>
+    </nav>
 
-    <!-- Main content -->
-    <main class="container mx-auto py-8 px-4">
-        <div class="mb-4 flex justify-between items-center">
-            <button onclick="window.history.back()" class="bg-gray-200 hover:bg-gray-300 text-gray-700 font-bold py-2 px-4 rounded-lg transition-all duration-300 flex items-center gap-2">
-                <i class="fas fa-arrow-left"></i> Back to Dashboard
-            </button>
-            <div class="text-sm text-gray-600">
-                <p>Academic Year: <?= $student['academic_year'] ?? date('Y') ?></p>
-                <p>Current Term: <?= $student['current_term'] ?? 'Term 1' ?></p>
+    <!-- Main Content -->
+    <main class="container mx-auto px-4 py-8">
+        <!-- Header -->
+        <div class="mb-8 fade-in">
+            <h2 class="text-4xl font-bold text-gray-800 mb-2">
+                <i class="fas fa-money-bill-wave text-blue-600 mr-3"></i>My Fee Records
+            </h2>
+            <p class="text-gray-600">View and manage your fee payments</p>
+        </div>
+
+        <!-- Statistics Cards -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
+            <div class="stat-card bg-white rounded-lg shadow p-6 border-l-4 border-blue-500">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-600 text-sm font-semibold">Total Fees</p>
+                        <p class="text-3xl font-bold text-blue-600">KES <?= number_format($total_fees_amount, 2) ?></p>
+                    </div>
+                    <i class="fas fa-file-invoice-dollar text-blue-500 text-4xl opacity-20"></i>
+                </div>
+            </div>
+
+            <div class="stat-card bg-white rounded-lg shadow p-6 border-l-4 border-green-500">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-600 text-sm font-semibold">Amount Paid</p>
+                        <p class="text-3xl font-bold text-green-600">KES <?= number_format($total_paid_amount, 2) ?></p>
+                    </div>
+                    <i class="fas fa-check-circle text-green-500 text-4xl opacity-20"></i>
+                </div>
+            </div>
+
+            <div class="stat-card bg-white rounded-lg shadow p-6 border-l-4 border-red-500">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-600 text-sm font-semibold">Balance Due</p>
+                        <p class="text-3xl font-bold text-red-600">KES <?= number_format($total_balance, 2) ?></p>
+                    </div>
+                    <i class="fas fa-exclamation-triangle text-red-500 text-4xl opacity-20"></i>
+                </div>
+            </div>
+
+            <div class="stat-card bg-white rounded-lg shadow p-6 border-l-4 border-purple-500">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <p class="text-gray-600 text-sm font-semibold">Fee Records</p>
+                        <p class="text-3xl font-bold text-purple-600"><?= count($student_fees) ?></p>
+                    </div>
+                    <i class="fas fa-list text-purple-500 text-4xl opacity-20"></i>
+                </div>
             </div>
         </div>
 
-        <!-- Student info card -->
-        <div class="bg-white rounded-xl shadow-lg overflow-hidden transition-all duration-300 hover:shadow-xl mb-8">
-            <div class="bg-blue-500 text-white p-4">
-                <h2 class="text-xl font-bold">Student Information</h2>
+        <!-- Fee Records Table -->
+        <div class="bg-white rounded-lg shadow-lg overflow-hidden fade-in">
+            <div class="p-6 bg-gradient-to-r from-blue-600 to-blue-700">
+                <h3 class="text-2xl font-bold text-white">
+                    <i class="fas fa-list mr-2"></i>Fee Breakdown
+                </h3>
             </div>
-            <div class="p-6 flex flex-col md:flex-row gap-6">
-                <div class="w-full md:w-1/4 flex justify-center">
-                    <div class="h-32 w-32 rounded-full bg-gray-200 flex items-center justify-center overflow-hidden">
-                        <?php if (isset($student['photo']) && !empty($student['photo'])) { ?>
-                            <img src="<?= $student['photo'] ?>" alt="Student Photo" class="h-full w-full object-cover">
-                        <?php } else { ?>
-                            <i class="fas fa-user text-5xl text-gray-400"></i>
-                        <?php } ?>
-                    </div>
-                </div>
-                <div class="w-full md:w-3/4 grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                        <p class="text-gray-500 text-sm">Name</p>
-                        <p class="font-semibold"><?= $student['name'] ?? 'Student Name' ?></p>
-                    </div>
-                    <div>
-                        <p class="text-gray-500 text-sm">Registration Number</p>
-                        <p class="font-semibold"><?= $student['registration_number'] ?? $student_id ?></p>
-                    </div>
-                    <div>
-                        <p class="text-gray-500 text-sm">Class/Grade</p>
-                        <p class="font-semibold"><?= $student['class'] ?? 'Not specified' ?></p>
-                    </div>
-                    <div>
-                        <p class="text-gray-500 text-sm">Stream</p>
-                        <p class="font-semibold"><?= $student['stream'] ?? 'Not specified' ?></p>
-                    </div>
-                </div>
-            </div>
-        </div>
 
-        <!-- Fee summary card -->
-        <div class="bg-white rounded-xl shadow-lg overflow-hidden transition-all duration-300 hover:shadow-xl mb-8">
-            <div class="bg-blue-500 text-white p-4">
-                <h2 class="text-xl font-bold">Fee Summary</h2>
-            </div>
-            <?php if ($student_fee) { ?>
-                <div class="p-6">
-                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-                        <div class="bg-blue-50 p-4 rounded-lg text-center transform transition-transform duration-300 hover:scale-105">
-                            <p class="text-blue-500 text-sm font-medium">Total Fees</p>
-                            <p class="text-2xl font-bold">KES <?= number_format($student_fee['total_fees'], 2) ?></p>
-                        </div>
-                        <div class="bg-green-50 p-4 rounded-lg text-center transform transition-transform duration-300 hover:scale-105">
-                            <p class="text-green-500 text-sm font-medium">Amount Paid</p>
-                            <p class="text-2xl font-bold">KES <?= number_format($student_fee['amount_paid'], 2) ?></p>
-                        </div>
-                        <div class="<?= $student_fee['balance_due'] > 0 ? 'bg-red-50' : 'bg-green-50' ?> p-4 rounded-lg text-center transform transition-transform duration-300 hover:scale-105">
-                            <p class="<?= $student_fee['balance_due'] > 0 ? 'text-red-500' : 'text-green-500' ?> text-sm font-medium">Balance Due</p>
-                            <p class="text-2xl font-bold <?= $student_fee['balance_due'] > 0 ? 'text-red-600' : 'text-green-600' ?>">
-                                KES <?= number_format($student_fee['balance_due'], 2) ?>
-                            </p>
-                        </div>
-                    </div>
-                    
-                    <div class="mt-6">
-                        <div class="flex justify-between items-center mb-2">
-                            <h3 class="text-lg font-semibold">Payment Progress</h3>
-                            <span class="text-sm font-medium">
-                                <?= round(($student_fee['amount_paid'] / $student_fee['total_fees']) * 100) ?>% Paid
-                            </span>
-                        </div>
-                        <div class="w-full bg-gray-200 rounded-full h-4 overflow-hidden">
-                            <div class="bg-blue-600 h-4 rounded-full transition-all duration-500" style="width: <?= ($student_fee['amount_paid'] / $student_fee['total_fees']) * 100 ?>%"></div>
-                        </div>
-                    </div>
-                    
-                    <?php if ($student_fee['balance_due'] > 0) { ?>
-                        <div class="mt-6">
-                            <a href="make_payment.php" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-6 rounded-lg transition-all duration-300 inline-block">
-                                Make Payment
-                            </a>
-                        </div>
-                    <?php } ?>
-                </div>
-            <?php } else { ?>
-                <div class="p-6">
-                    <p class="text-red-500 text-center font-medium">No fee record found for this student.</p>
-                </div>
-            <?php } ?>
-        </div>
-
-        <!-- Semester-wise fee breakdown -->
-        <div class="bg-white rounded-xl shadow-lg overflow-hidden transition-all duration-300 hover:shadow-xl">
-            <div class="bg-blue-500 text-white p-4">
-                <h2 class="text-xl font-bold">Semester-wise Fee Breakdown</h2>
-            </div>
-            <?php if ($semester_fees && count($semester_fees) > 0) { ?>
-                <div class="p-6">
-                    <div class="overflow-x-auto">
-                        <table class="min-w-full divide-y divide-gray-200">
-                            <thead>
-                                <tr>
-                                    <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Semester</th>
-                                    <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Fee Amount</th>
-                                    <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount Paid</th>
-                                    <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Balance</th>
-                                    <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
+            <?php if (count($student_fees) > 0): ?>
+                <div class="overflow-x-auto">
+                    <table class="w-full">
+                        <thead class="bg-gray-100 border-b-2 border-gray-300">
+                            <tr>
+                                <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">Fee Type</th>
+                                <th class="px-6 py-4 text-right text-sm font-semibold text-gray-700">Total Fees</th>
+                                <th class="px-6 py-4 text-right text-sm font-semibold text-gray-700">Amount Paid</th>
+                                <th class="px-6 py-4 text-right text-sm font-semibold text-gray-700">Balance</th>
+                                <th class="px-6 py-4 text-center text-sm font-semibold text-gray-700">Status</th>
+                                <th class="px-6 py-4 text-center text-sm font-semibold text-gray-700">Due Date</th>
+                                <th class="px-6 py-4 text-center text-sm font-semibold text-gray-700">Progress</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($student_fees as $fee): ?>
+                                <tr class="border-b border-gray-200 hover:bg-gray-50 transition">
+                                    <td class="px-6 py-4 text-sm font-semibold text-gray-800">
+                                        <span class="px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-semibold">
+                                            <?= htmlspecialchars($fee['fee_type']) ?>
+                                        </span>
+                                    </td>
+                                    <td class="px-6 py-4 text-sm text-right text-gray-800">
+                                        KES <?= number_format($fee['total_fees'], 2) ?>
+                                    </td>
+                                    <td class="px-6 py-4 text-sm text-right text-green-600 font-semibold">
+                                        KES <?= number_format($fee['amount_paid'], 2) ?>
+                                    </td>
+                                    <td class="px-6 py-4 text-sm text-right text-red-600 font-semibold">
+                                        KES <?= number_format($fee['balance_due'], 2) ?>
+                                    </td>
+                                    <td class="px-6 py-4 text-center">
+                                        <?php
+                                        $status_class = '';
+                                        $status_icon = '';
+                                        switch ($fee['payment_status']) {
+                                            case 'Paid':
+                                                $status_class = 'bg-green-100 text-green-800';
+                                                $status_icon = 'fa-check-circle';
+                                                break;
+                                            case 'Partial':
+                                                $status_class = 'bg-yellow-100 text-yellow-800';
+                                                $status_icon = 'fa-hourglass-half';
+                                                break;
+                                            case 'Pending':
+                                                $status_class = 'bg-blue-100 text-blue-800';
+                                                $status_icon = 'fa-clock';
+                                                break;
+                                            case 'Overdue':
+                                                $status_class = 'bg-red-100 text-red-800';
+                                                $status_icon = 'fa-exclamation-circle';
+                                                break;
+                                        }
+                                        ?>
+                                        <span class="px-3 py-1 <?= $status_class ?> rounded-full text-xs font-semibold">
+                                            <i class="fas <?= $status_icon ?> mr-1"></i><?= htmlspecialchars($fee['payment_status']) ?>
+                                        </span>
+                                    </td>
+                                    <td class="px-6 py-4 text-center text-sm text-gray-800">
+                                        <?= date('M d, Y', strtotime($fee['due_date'])) ?>
+                                    </td>
+                                    <td class="px-6 py-4 text-center">
+                                        <div class="w-full bg-gray-200 rounded-full h-2 overflow-hidden">
+                                            <div class="bg-blue-600 h-2 rounded-full transition-all" style="width: <?= ($fee['amount_paid'] / $fee['total_fees']) * 100 ?>%"></div>
+                                        </div>
+                                        <span class="text-xs text-gray-600 mt-1">
+                                            <?= round(($fee['amount_paid'] / $fee['total_fees']) * 100) ?>%
+                                        </span>
+                                    </td>
                                 </tr>
-                            </thead>
-                            <tbody class="bg-white divide-y divide-gray-200">
-                                <?php foreach ($semester_fees as $fee) { 
-                                    $balance = $fee['fee_amount'] - $fee['amount_paid'];
-                                    $status = $balance <= 0 ? 'Paid' : 'Pending';
-                                    $statusClass = $balance <= 0 ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800';
-                                    if ($balance > 0 && $fee['due_date'] < date('Y-m-d')) {
-                                        $status = 'Overdue';
-                                        $statusClass = 'bg-red-100 text-red-800';
-                                    }
-                                ?>
-                                    <tr class="transition-all hover:bg-gray-50">
-                                        <td class="px-6 py-4 whitespace-nowrap">
-                                            <?= $fee['semester_name'] ?>
-                                            <?php if (isset($fee['description'])) { ?>
-                                                <p class="text-xs text-gray-500"><?= $fee['description'] ?></p>
-                                            <?php } ?>
-                                        </td>
-                                        <td class="px-6 py-4 whitespace-nowrap">KES <?= number_format($fee['fee_amount'], 2) ?></td>
-                                        <td class="px-6 py-4 whitespace-nowrap">KES <?= number_format($fee['amount_paid'], 2) ?></td>
-                                        <td class="px-6 py-4 whitespace-nowrap font-medium <?= $balance > 0 ? 'text-red-600' : 'text-green-600' ?>">
-                                            KES <?= number_format($balance, 2) ?>
-                                        </td>
-                                        <td class="px-6 py-4 whitespace-nowrap">
-                                            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full <?= $statusClass ?>">
-                                                <?= $status ?>
-                                            </span>
-                                        </td>
-                                    </tr>
-                                <?php } ?>
-                            </tbody>
-                        </table>
-                    </div>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
                 </div>
-            <?php } else { ?>
-                <div class="p-6">
-                    <p class="text-gray-500 text-center">No semester-wise fee breakdown available.</p>
+            <?php else: ?>
+                <div class="p-8 text-center">
+                    <i class="fas fa-inbox text-6xl text-gray-300 mb-4"></i>
+                    <p class="text-gray-500 text-lg">No fee records found. Contact the admin if you believe this is an error.</p>
                 </div>
-            <?php } ?>
+            <?php endif; ?>
         </div>
 
-        <!-- Payment history section -->
-        <div class="bg-white rounded-xl shadow-lg overflow-hidden transition-all duration-300 hover:shadow-xl mt-8">
-            <div class="bg-blue-500 text-white p-4">
-                <h2 class="text-xl font-bold">Recent Payment History</h2>
-            </div>
-            <div class="p-6">
-                <?php
-                // Fetch payment history
-                $query = "SELECT * FROM payments WHERE student_id = :student_id ORDER BY payment_date DESC LIMIT 5";
-                $stmt = $conn->prepare($query);
-                $stmt->bindParam(':student_id', $student_id);
-                $stmt->execute();
-                $payments = $stmt->fetchAll(PDO::FETCH_ASSOC);
-                
-                if ($payments && count($payments) > 0) { 
-                ?>
-                    <div class="overflow-x-auto">
-                        <table class="min-w-full divide-y divide-gray-200">
-                            <thead>
-                                <tr>
-                                    <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Receipt #</th>
-                                    <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
-                                    <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
-                                    <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Method</th>
-                                    <th class="px-6 py-3 bg-gray-50 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+        <!-- Payment History -->
+        <?php if (count($payments) > 0): ?>
+            <div class="bg-white rounded-lg shadow-lg overflow-hidden mt-8 fade-in">
+                <div class="p-6 bg-gradient-to-r from-green-600 to-green-700">
+                    <h3 class="text-2xl font-bold text-white">
+                        <i class="fas fa-history mr-2"></i>Payment History
+                    </h3>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full">
+                        <thead class="bg-gray-100 border-b-2 border-gray-300">
+                            <tr>
+                                <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">Payment Date</th>
+                                <th class="px-6 py-4 text-right text-sm font-semibold text-gray-700">Amount</th>
+                                <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">Method</th>
+                                <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">Transaction ID</th>
+                                <th class="px-6 py-4 text-left text-sm font-semibold text-gray-700">Receipt #</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($payments as $payment): ?>
+                                <tr class="border-b border-gray-200 hover:bg-gray-50 transition">
+                                    <td class="px-6 py-4 text-sm text-gray-800">
+                                        <?= date('M d, Y', strtotime($payment['payment_date'])) ?>
+                                    </td>
+                                    <td class="px-6 py-4 text-sm text-right font-semibold text-green-600">
+                                        KES <?= number_format($payment['payment_amount'], 2) ?>
+                                    </td>
+                                    <td class="px-6 py-4 text-sm">
+                                        <span class="px-3 py-1 bg-purple-100 text-purple-800 rounded-full text-xs font-semibold">
+                                            <?= htmlspecialchars($payment['payment_method'] ?? 'N/A') ?>
+                                        </span>
+                                    </td>
+                                    <td class="px-6 py-4 text-sm text-gray-800">
+                                        <?= htmlspecialchars($payment['transaction_id'] ?? '-') ?>
+                                    </td>
+                                    <td class="px-6 py-4 text-sm text-gray-800">
+                                        <?= htmlspecialchars($payment['receipt_number'] ?? '-') ?>
+                                    </td>
                                 </tr>
-                            </thead>
-                            <tbody class="bg-white divide-y divide-gray-200">
-                                <?php foreach ($payments as $payment) { ?>
-                                    <tr class="transition-all hover:bg-gray-50">
-                                        <td class="px-6 py-4 whitespace-nowrap font-medium"><?= $payment['receipt_number'] ?></td>
-                                        <td class="px-6 py-4 whitespace-nowrap">
-                                            <?= date('d M Y', strtotime($payment['payment_date'])) ?>
-                                        </td>
-                                        <td class="px-6 py-4 whitespace-nowrap">KES <?= number_format($payment['amount'], 2) ?></td>
-                                        <td class="px-6 py-4 whitespace-nowrap">
-                                            <span class="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">
-                                                <?= $payment['payment_method'] ?>
-                                            </span>
-                                        </td>
-                                        <td class="px-6 py-4 whitespace-nowrap">
-                                            <a href="view_receipt.php?id=<?= $payment['id'] ?>" class="text-blue-600 hover:text-blue-900 transition-colors duration-300">
-                                                View Receipt
-                                            </a>
-                                        </td>
-                                    </tr>
-                                <?php } ?>
-                            </tbody>
-                        </table>
-                    </div>
-                    <div class="mt-4 text-right">
-                        <a href="payment_history.php" class="text-blue-600 hover:text-blue-900 transition-colors duration-300 text-sm font-medium">
-                            View Full Payment History →
-                        </a>
-                    </div>
-                <?php } else { ?>
-                    <p class="text-gray-500 text-center">No payment records found.</p>
-                <?php } ?>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
             </div>
+        <?php endif; ?>
+
+        <!-- Info Box -->
+        <div class="mt-8 p-6 bg-blue-50 border-l-4 border-blue-500 rounded-lg fade-in">
+            <h4 class="text-lg font-semibold text-blue-900 mb-2">
+                <i class="fas fa-info-circle mr-2"></i>Important Information
+            </h4>
+            <ul class="text-blue-800 space-y-2 text-sm">
+                <li>✓ Keep track of your payment due dates to avoid penalties</li>
+                <li>✓ All payments should be made before the due date</li>
+                <li>✓ Contact the admin office if you have any questions about your fees</li>
+                <li>✓ Payment receipts are available upon request</li>
+            </ul>
         </div>
     </main>
 
     <!-- Footer -->
-    <footer class="bg-gray-800 text-white py-6 mt-8">
-        <div class="container mx-auto px-4">
-            <div class="flex flex-col md:flex-row justify-between items-center">
-                <div class="mb-4 md:mb-0">
-                    <h3 class="text-lg font-bold"><?= $school['name'] ?? 'School Portal' ?></h3>
-                    <p class="text-sm text-gray-400"><?= $school['address'] ?? '' ?></p>
-                </div>
-                <div class="flex space-x-4">
-                    <a href="#" class="text-gray-400 hover:text-white transition-colors duration-300">
-                        <i class="fab fa-facebook"></i>
-                    </a>
-                    <a href="#" class="text-gray-400 hover:text-white transition-colors duration-300">
-                        <i class="fab fa-twitter"></i>
-                    </a>
-                    <a href="#" class="text-gray-400 hover:text-white transition-colors duration-300">
-                        <i class="fab fa-instagram"></i>
-                    </a>
-                </div>
-                <div class="mt-4 md:mt-0 text-sm text-gray-400">
-                    <p>© <?= date('Y') ?> All Rights Reserved</p>
-                    <p>Student Portal v2.0</p>
-                </div>
-            </div>
+    <footer class="bg-gray-800 text-white py-6 mt-12">
+        <div class="container mx-auto px-4 text-center">
+            <p>&copy; 2025 Mawego TTC. All Rights Reserved.</p>
         </div>
     </footer>
 
-    <script>
-        // Add animation when page loads
-        document.addEventListener('DOMContentLoaded', function() {
-            const cards = document.querySelectorAll('.card, .bg-white');
-            cards.forEach((card, index) => {
-                card.style.opacity = '0';
-                card.style.transform = 'translateY(20px)';
-                setTimeout(() => {
-                    card.style.transition = 'opacity 0.5s ease, transform 0.5s ease';
-                    card.style.opacity = '1';
-                    card.style.transform = 'translateY(0)';
-                }, 100 * index);
-            });
-        });
-    </script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/js/all.min.js"></script>
 </body>
 </html>

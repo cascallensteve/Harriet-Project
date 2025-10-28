@@ -1,6 +1,13 @@
 <?php
+session_start();
 // Include the database connection
 include '../includes/db.php';
+
+// Check if admin is logged in
+if (!isset($_SESSION['admin_id'])) {
+    header("Location: admin_login.php");
+    exit();
+}
 
 // Download as Word Document functionality
 if (isset($_GET['download'])) {
@@ -23,8 +30,18 @@ if (isset($_GET['download'])) {
     }
 }
 
-// Fetch courses/units for dropdown selection
-$courses = $conn->query("SELECT id, course_name FROM courses ORDER BY course_name ASC")->fetchAll(PDO::FETCH_ASSOC);
+// Fetch units for dropdown selection
+try {
+    $courses = $conn->query("SELECT unit_id as id, unit_name as course_name FROM on_offer_units ORDER BY unit_name ASC")->fetchAll(PDO::FETCH_ASSOC);
+    
+    // If no units found, try fetching from the units table
+    if (empty($courses)) {
+        $courses = $conn->query("SELECT unit_id as id, unit_name as course_name FROM units ORDER BY unit_name ASC")->fetchAll(PDO::FETCH_ASSOC);
+    }
+} catch (Exception $e) {
+    $courses = [];
+    $error_message = "Error fetching units: " . $e->getMessage();
+}
 
 // Handle file upload and assignment creation
 if (isset($_POST['add_assignment'])) {
@@ -32,30 +49,18 @@ if (isset($_POST['add_assignment'])) {
     $description = $_POST['description'];
     $due_date = $_POST['due_date'];
     $course_id = $_POST['course_id'];
-    $attachment_path = null;
-    
-    // Handle file upload if a file was submitted
-    if (isset($_FILES['assignment_file']) && $_FILES['assignment_file']['error'] == 0) {
-        $upload_dir = '../uploads/assignments/';
-        
-        // Create directory if it doesn't exist
-        if (!is_dir($upload_dir)) {
-            mkdir($upload_dir, 0755, true);
-        }
-        
-        $file_name = time() . '_' . basename($_FILES['assignment_file']['name']);
-        $target_file = $upload_dir . $file_name;
-        
-        if (move_uploaded_file($_FILES['assignment_file']['tmp_name'], $target_file)) {
-            $attachment_path = $file_name;
-        }
-    }
+    $assignment_id = uniqid('ASS_');
     
     // Insert the assignment
     try {
-        $stmt = $conn->prepare("INSERT INTO assignments (title, description, due_date, course_id, attachment_path, created_at) 
-                               VALUES (?, ?, ?, ?, ?, NOW())");
-        $stmt->execute([$title, $description, $due_date, $course_id, $attachment_path]);
+        // Get the next available ID
+        $result = $conn->query("SELECT MAX(id) as max_id FROM assignments");
+        $row = $result->fetch(PDO::FETCH_ASSOC);
+        $next_id = ($row['max_id'] ?? 0) + 1;
+        
+        $stmt = $conn->prepare("INSERT INTO assignments (id, title, description, due_date, course_id, assignment_id) 
+                               VALUES (?, ?, ?, ?, ?, ?)");
+        $stmt->execute([$next_id, $title, $description, $due_date, $course_id, $assignment_id]);
         $success_message = "Assignment has been created successfully.";
     } catch (Exception $e) {
         $error_message = "Error creating assignment: " . $e->getMessage();
@@ -95,12 +100,18 @@ if (isset($_GET['delete'])) {
 }
 
 // Fetch all assignments (ordered by due date)
-$sql = "SELECT a.*, c.course_name FROM assignments a
-        JOIN courses c ON a.course_id = c.id
+$sql = "SELECT a.*, u.unit_name as course_name FROM assignments a
+        LEFT JOIN on_offer_units u ON a.course_id = u.unit_id
         ORDER BY a.due_date ASC";
 $result = $conn->query($sql);
 
-include '../includes/header.php';
+// If no results, try with units table as fallback
+if ($result->rowCount() == 0) {
+    $sql = "SELECT a.*, u.unit_name as course_name FROM assignments a
+            LEFT JOIN units u ON a.course_id = u.unit_id
+            ORDER BY a.due_date ASC";
+    $result = $conn->query($sql);
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -113,7 +124,7 @@ include '../includes/header.php';
     <script src="https://cdn.tailwindcss.com"></script>
     
     <!-- Include TinyMCE from CDN -->
-    <script src="https://cdn.tiny.cloud/1/no-api-key/tinymce/5/tinymce.min.js" referrerpolicy="origin"></script>
+    <script src="https://cdn.tiny.cloud/1/9a8dvkm1enl5tk9p5kk3jz6o98hcpbpo3foji214r8aslmlb/tinymce/5/tinymce.min.js" referrerpolicy="origin"></script>
     <script>
         // Initialize TinyMCE
         tinymce.init({
@@ -153,6 +164,13 @@ include '../includes/header.php';
     </script>
 </head>
 <body class="bg-gray-100">
+    <?php include 'navbar.php'; ?>
+    <div class="flex min-h-screen">
+        <!-- Sidebar -->
+        <?php include 'admin-sidebar.php'; ?>
+        
+        <!-- Main Content -->
+        <main class="flex-1">
     <div class="container mx-auto px-4 py-8">
         <h1 class="text-3xl font-bold text-center text-blue-700 mb-8">Assignment Management</h1>
         
@@ -224,18 +242,13 @@ include '../includes/header.php';
                     </div>
                     
                     <div class="mb-4">
-                        <label for="course_id" class="block text-gray-700 font-medium mb-2">Select Course</label>
+                        <label for="course_id" class="block text-gray-700 font-medium mb-2">Select Unit</label>
                         <select name="course_id" id="course_id" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500" required>
-                            <option value="">-- Select Course --</option>
+                            <option value="">-- Select Unit --</option>
                             <?php foreach ($courses as $course): ?>
                                 <option value="<?php echo $course['id']; ?>"><?php echo htmlspecialchars($course['course_name']); ?></option>
                             <?php endforeach; ?>
                         </select>
-                    </div>
-                    
-                    <div class="mb-4">
-                        <label for="assignment_file" class="block text-gray-700 font-medium mb-2">Assignment File (Optional)</label>
-                        <input type="file" name="assignment_file" id="assignment_file" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500">
                     </div>
                     
                     <div class="md:col-span-2 flex space-x-2 mt-4">
@@ -256,9 +269,8 @@ include '../includes/header.php';
                     <thead class="bg-gray-100">
                         <tr>
                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Title</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Course</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Unit</th>
                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Due Date</th>
-                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">File</th>
                             <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                         </tr>
                     </thead>
@@ -280,13 +292,6 @@ include '../includes/header.php';
                                             }
                                         ?>
                                     </td>
-                                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                                        <?php if (!empty($row['attachment_path'])): ?>
-                                            <a href="../uploads/assignments/<?php echo $row['attachment_path']; ?>" class="text-blue-600 hover:text-blue-800" target="_blank">View File</a>
-                                        <?php else: ?>
-                                            No file
-                                        <?php endif; ?>
-                                    </td>
                                     <td class="px-6 py-4 whitespace-nowrap text-sm font-medium">
                                         <div class="flex space-x-2">
                                             <a href="#" class="text-blue-600 hover:text-blue-900" onclick="loadAssignment(
@@ -298,23 +303,21 @@ include '../includes/header.php';
                                             )">Edit</a>
                                             
                                             <a href="?delete=<?php echo $row['id']; ?>" class="text-red-600 hover:text-red-900" onclick="return confirm('Are you sure you want to delete this assignment?');">Delete</a>
-                                            
-                                            <a href="?download=<?php echo $row['id']; ?>" class="text-green-600 hover:text-green-900">Download</a>
-                                            
-                                            <a href="view_submissions.php?assignment_id=<?php echo $row['id']; ?>" class="text-purple-600 hover:text-purple-900">View Submissions</a>
                                         </div>
                                     </td>
                                 </tr>
                             <?php endwhile; ?>
                         <?php else: ?>
                             <tr>
-                                <td colspan="5" class="px-6 py-4 text-center text-sm text-gray-500">No assignments found. Create your first assignment above.</td>
+                                <td colspan="4" class="px-6 py-4 text-center text-sm text-gray-500">No assignments found. Create your first assignment above.</td>
                             </tr>
                         <?php endif; ?>
                     </tbody>
                 </table>
             </div>
         </div>
+    </div>
+        </main>
     </div>
 </body>
 </html>

@@ -3,9 +3,9 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Mar 26, 2025 at 10:14 AM
+-- Generation Time: Oct 28, 2025 at 10:43 AM
 -- Server version: 10.4.32-MariaDB
--- PHP Version: 8.2.12
+-- PHP Version: 8.0.30
 
 SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";
 START TRANSACTION;
@@ -134,6 +134,13 @@ CREATE TABLE `assignments` (
   `assignment_id` varchar(255) NOT NULL,
   `course_id` int(11) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `assignments`
+--
+
+INSERT INTO `assignments` (`id`, `title`, `description`, `due_date`, `created_at`, `status`, `assignment_id`, `course_id`) VALUES
+(0, 'Introductiion tom learning paths', '<p>all the names are there</p>', '2025-10-18', '2025-10-26 18:47:21', 'Pending', '', 1);
 
 -- --------------------------------------------------------
 
@@ -305,6 +312,24 @@ INSERT INTO `fees` (`id`, `student_id`, `student_name`, `email`, `total_fees`, `
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `fee_audit_log`
+--
+
+CREATE TABLE `fee_audit_log` (
+  `id` int(11) NOT NULL,
+  `student_fee_id` int(11) DEFAULT NULL,
+  `student_id` varchar(50) NOT NULL,
+  `action` varchar(50) NOT NULL COMMENT 'Create, Update, Delete, Payment',
+  `old_value` text DEFAULT NULL,
+  `new_value` text DEFAULT NULL,
+  `changed_by` int(11) DEFAULT NULL,
+  `change_reason` text DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `fee_categories`
 --
 
@@ -314,8 +339,78 @@ CREATE TABLE `fee_categories` (
   `description` text DEFAULT NULL,
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `category` varchar(50) NOT NULL,
-  `amount` decimal(10,2) NOT NULL
+  `amount` decimal(10,2) NOT NULL,
+  `default_amount` decimal(10,2) DEFAULT NULL,
+  `is_active` tinyint(1) DEFAULT 1
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `fee_categories`
+--
+
+INSERT INTO `fee_categories` (`id`, `category_name`, `description`, `created_at`, `category`, `amount`, `default_amount`, `is_active`) VALUES
+(1, 'Tuition', 'Main tuition fees for courses', '2025-10-26 19:34:53', '', 0.00, NULL, 1),
+(2, 'Registration', 'Student registration and enrollment fees', '2025-10-26 19:34:53', '', 0.00, NULL, 1),
+(3, 'Library', 'Library access and resource fees', '2025-10-26 19:34:53', '', 0.00, NULL, 1),
+(4, 'Laboratory', 'Laboratory and practical session fees', '2025-10-26 19:34:53', '', 0.00, NULL, 1),
+(5, 'Accommodation', 'Hostel and accommodation fees', '2025-10-26 19:34:53', '', 0.00, NULL, 1),
+(6, 'Other', 'Miscellaneous fees', '2025-10-26 19:34:53', '', 0.00, NULL, 1);
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `fee_payments`
+--
+
+CREATE TABLE `fee_payments` (
+  `id` int(11) NOT NULL,
+  `student_fee_id` int(11) NOT NULL,
+  `student_id` varchar(50) NOT NULL,
+  `payment_amount` decimal(10,2) NOT NULL,
+  `payment_date` date NOT NULL,
+  `payment_method` varchar(50) DEFAULT NULL COMMENT 'Cash, Bank Transfer, Mobile Money, Check',
+  `transaction_id` varchar(100) DEFAULT NULL,
+  `receipt_number` varchar(100) DEFAULT NULL,
+  `notes` text DEFAULT NULL,
+  `created_by` int(11) DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `fee_reminders`
+--
+
+CREATE TABLE `fee_reminders` (
+  `id` int(11) NOT NULL,
+  `student_fee_id` int(11) NOT NULL,
+  `student_id` varchar(50) NOT NULL,
+  `reminder_type` varchar(50) DEFAULT NULL COMMENT 'Email, SMS, In-App',
+  `reminder_date` date NOT NULL,
+  `is_sent` tinyint(1) DEFAULT 0,
+  `sent_at` timestamp NULL DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `fee_waivers`
+--
+
+CREATE TABLE `fee_waivers` (
+  `id` int(11) NOT NULL,
+  `student_id` varchar(50) NOT NULL,
+  `student_fee_id` int(11) DEFAULT NULL,
+  `waiver_amount` decimal(10,2) NOT NULL,
+  `waiver_reason` text NOT NULL,
+  `approved_by` int(11) DEFAULT NULL,
+  `approval_date` date DEFAULT NULL,
+  `status` varchar(20) DEFAULT 'Pending' COMMENT 'Pending, Approved, Rejected',
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------
 
@@ -442,6 +537,36 @@ CREATE TABLE `publications` (
   `publication_date` date NOT NULL,
   `publication_year` year(4) NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `requests`
+--
+
+CREATE TABLE `requests` (
+  `request_id` int(11) NOT NULL,
+  `student_id` varchar(50) NOT NULL,
+  `full_name` varchar(255) NOT NULL,
+  `email` varchar(255) NOT NULL,
+  `intake` varchar(100) NOT NULL,
+  `course` varchar(100) NOT NULL,
+  `request_type` varchar(100) NOT NULL,
+  `department` varchar(100) DEFAULT NULL,
+  `request_details` longtext NOT NULL,
+  `status` varchar(50) DEFAULT 'Pending',
+  `admin_notes` longtext DEFAULT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
+  `resolved_at` timestamp NULL DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `requests`
+--
+
+INSERT INTO `requests` (`request_id`, `student_id`, `full_name`, `email`, `intake`, `course`, `request_type`, `department`, `request_details`, `status`, `admin_notes`, `created_at`, `updated_at`, `resolved_at`) VALUES
+(1, '42948378', 'kavoji colins', 'cascallensteve@gmail.com', '2024', 'computer sciece', 'Other', 'infromation tehnology', 'i want to bring some suggestions', 'Pending', NULL, '2025-10-28 05:53:54', '2025-10-28 05:53:54', NULL);
 
 -- --------------------------------------------------------
 
@@ -590,6 +715,34 @@ CREATE TABLE `students-course` (
   `creationdate` timestamp NULL DEFAULT current_timestamp(),
   `updationDate` varchar(255) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `student_fees`
+--
+
+CREATE TABLE `student_fees` (
+  `id` int(11) NOT NULL,
+  `student_id` varchar(50) NOT NULL,
+  `student_name` varchar(100) NOT NULL,
+  `email` varchar(100) NOT NULL,
+  `total_fees` decimal(10,2) NOT NULL,
+  `amount_paid` decimal(10,2) NOT NULL DEFAULT 0.00,
+  `balance_due` decimal(10,2) NOT NULL,
+  `fee_type` varchar(50) NOT NULL COMMENT 'Tuition, Registration, Library, Laboratory, Accommodation, Other',
+  `payment_status` varchar(20) NOT NULL DEFAULT 'Pending' COMMENT 'Pending, Partial, Paid, Overdue',
+  `due_date` date NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+--
+-- Dumping data for table `student_fees`
+--
+
+INSERT INTO `student_fees` (`id`, `student_id`, `student_name`, `email`, `total_fees`, `amount_paid`, `balance_due`, `fee_type`, `payment_status`, `due_date`, `created_at`, `updated_at`) VALUES
+(1, 'e442423', 'nancy nderitu', 'nancynderitu@gmail.com', 2000.00, 300.00, 1700.00, 'Tuition', 'Partial', '2025-10-02', '2025-10-26 19:42:01', '2025-10-26 19:42:01');
 
 -- --------------------------------------------------------
 
@@ -772,10 +925,47 @@ ALTER TABLE `fees`
   ADD PRIMARY KEY (`id`);
 
 --
+-- Indexes for table `fee_audit_log`
+--
+ALTER TABLE `fee_audit_log`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `student_fee_id` (`student_fee_id`),
+  ADD KEY `student_id` (`student_id`),
+  ADD KEY `action` (`action`),
+  ADD KEY `created_at` (`created_at`);
+
+--
 -- Indexes for table `fee_categories`
 --
 ALTER TABLE `fee_categories`
   ADD PRIMARY KEY (`id`);
+
+--
+-- Indexes for table `fee_payments`
+--
+ALTER TABLE `fee_payments`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `student_fee_id` (`student_fee_id`),
+  ADD KEY `student_id` (`student_id`),
+  ADD KEY `payment_date` (`payment_date`);
+
+--
+-- Indexes for table `fee_reminders`
+--
+ALTER TABLE `fee_reminders`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `student_fee_id` (`student_fee_id`),
+  ADD KEY `student_id` (`student_id`),
+  ADD KEY `reminder_date` (`reminder_date`);
+
+--
+-- Indexes for table `fee_waivers`
+--
+ALTER TABLE `fee_waivers`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `student_id` (`student_id`),
+  ADD KEY `student_fee_id` (`student_fee_id`),
+  ADD KEY `status` (`status`);
 
 --
 -- Indexes for table `login_history`
@@ -803,6 +993,16 @@ ALTER TABLE `publications`
   ADD PRIMARY KEY (`id`);
 
 --
+-- Indexes for table `requests`
+--
+ALTER TABLE `requests`
+  ADD PRIMARY KEY (`request_id`),
+  ADD KEY `idx_student_id` (`student_id`),
+  ADD KEY `idx_status` (`status`),
+  ADD KEY `idx_request_type` (`request_type`),
+  ADD KEY `idx_created_at` (`created_at`);
+
+--
 -- Indexes for table `school_info`
 --
 ALTER TABLE `school_info`
@@ -820,6 +1020,17 @@ ALTER TABLE `semester_fees`
 ALTER TABLE `standard_fees`
   ADD PRIMARY KEY (`id`),
   ADD UNIQUE KEY `course_semester` (`course`,`semester`);
+
+--
+-- Indexes for table `student_fees`
+--
+ALTER TABLE `student_fees`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `unique_student_fee_type` (`student_id`,`fee_type`),
+  ADD KEY `student_id` (`student_id`),
+  ADD KEY `payment_status` (`payment_status`),
+  ADD KEY `fee_type` (`fee_type`),
+  ADD KEY `due_date` (`due_date`);
 
 --
 -- Indexes for table `university_info`
@@ -844,9 +1055,33 @@ ALTER TABLE `fees`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
 
 --
+-- AUTO_INCREMENT for table `fee_audit_log`
+--
+ALTER TABLE `fee_audit_log`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
 -- AUTO_INCREMENT for table `fee_categories`
 --
 ALTER TABLE `fee_categories`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=7;
+
+--
+-- AUTO_INCREMENT for table `fee_payments`
+--
+ALTER TABLE `fee_payments`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `fee_reminders`
+--
+ALTER TABLE `fee_reminders`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
+
+--
+-- AUTO_INCREMENT for table `fee_waivers`
+--
+ALTER TABLE `fee_waivers`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
@@ -874,6 +1109,12 @@ ALTER TABLE `publications`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
+-- AUTO_INCREMENT for table `requests`
+--
+ALTER TABLE `requests`
+  MODIFY `request_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+
+--
 -- AUTO_INCREMENT for table `school_info`
 --
 ALTER TABLE `school_info`
@@ -892,6 +1133,12 @@ ALTER TABLE `standard_fees`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
+-- AUTO_INCREMENT for table `student_fees`
+--
+ALTER TABLE `student_fees`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+
+--
 -- AUTO_INCREMENT for table `university_info`
 --
 ALTER TABLE `university_info`
@@ -900,6 +1147,24 @@ ALTER TABLE `university_info`
 --
 -- Constraints for dumped tables
 --
+
+--
+-- Constraints for table `fee_payments`
+--
+ALTER TABLE `fee_payments`
+  ADD CONSTRAINT `fee_payments_ibfk_1` FOREIGN KEY (`student_fee_id`) REFERENCES `student_fees` (`id`) ON DELETE CASCADE;
+
+--
+-- Constraints for table `fee_reminders`
+--
+ALTER TABLE `fee_reminders`
+  ADD CONSTRAINT `fee_reminders_ibfk_1` FOREIGN KEY (`student_fee_id`) REFERENCES `student_fees` (`id`) ON DELETE CASCADE;
+
+--
+-- Constraints for table `fee_waivers`
+--
+ALTER TABLE `fee_waivers`
+  ADD CONSTRAINT `fee_waivers_ibfk_1` FOREIGN KEY (`student_fee_id`) REFERENCES `student_fees` (`id`) ON DELETE SET NULL;
 
 --
 -- Constraints for table `login_history`

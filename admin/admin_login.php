@@ -1,118 +1,114 @@
 <?php
 session_start();
+require_once '../includes/db.php';
 
-// Database Configuration
-$servername = "localhost";
-$username = "root";
-$password = "";
-$database = "elearning";
+$error_message = '';
+$success_message = '';
 
-$conn = new mysqli($servername, $username, $password, $database);
+// Login Logic
+if (isset($_POST['login'])) {
+    $identifier = trim($_POST['identifier']);
+    $password = $_POST['password'];
 
-// Check database connection
-if ($conn->connect_error) {
-    die("Connection failed: " . $conn->connect_error);
+    $stmt = $conn->prepare("SELECT id, admin_username, email, password FROM admin_details WHERE email = ? OR admin_username = ?");
+    $stmt->execute([$identifier, $identifier]);
+    $admin = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if ($admin && password_verify($password, $admin['password'])) {
+        $_SESSION['admin_id'] = $admin['id'];
+        $_SESSION['admin_username'] = $admin['admin_username'];
+        $_SESSION['admin_email'] = $admin['email'];
+        header("Location: admin_dashboard.php");
+        exit();
+    } else {
+        $error_message = "Invalid username/email or password!";
+    }
 }
 
 // Signup Logic
 if (isset($_POST['signup'])) {
-    $username = mysqli_real_escape_string($conn, $_POST['username']);
-    $email = mysqli_real_escape_string($conn, $_POST['email']);
-    $password = password_hash($_POST['password'], PASSWORD_DEFAULT);
-
-    $check_user = "SELECT * FROM admin_details WHERE email='$email' OR username='$username'";
-    $result = $conn->query($check_user);
-
-    if ($result->num_rows > 0) {
-        echo "Email or Username already exists!";
-    } else {
-        $sql = "INSERT INTO admin_details (username, email, password) 
-                VALUES ('$username', '$email', '$password')";
-        if ($conn->query($sql) === TRUE) {
-            echo "Admin registered successfully!";
-        } else {
-            echo "Error: " . $sql . "<br>" . $conn->error;
-        }
-    }
-}
-
-// Login Logic
-if (isset($_POST['login'])) {
-    $identifier = mysqli_real_escape_string($conn, $_POST['identifier']); // Accepts both email and username
+    $username = trim($_POST['username']);
+    $email = trim($_POST['email']);
     $password = $_POST['password'];
+    $confirm_password = $_POST['confirm_password'];
 
-    $sql = "SELECT * FROM admin_details WHERE email='$identifier' OR username='$identifier'";
-    $result = $conn->query($sql);
-
-    if ($result->num_rows === 1) {
-        $row = $result->fetch_assoc();
-
-        if (password_verify($password, $row['password'])) {
-            $_SESSION['admin_name'] = $row['username'];
-            header("Location: admin_dashboard.php?dashboard");
-            exit();
-        } else {
-            echo "Invalid password!";
-        }
+    if (empty($username) || empty($email) || empty($password)) {
+        $error_message = "All fields are required!";
+    } elseif ($password !== $confirm_password) {
+        $error_message = "Passwords do not match!";
+    } elseif (strlen($password) < 6) {
+        $error_message = "Password must be at least 6 characters!";
     } else {
-        echo "No admin found with that email or username!";
+        $stmt = $conn->prepare("SELECT id FROM admin_details WHERE email = ? OR admin_username = ?");
+        $stmt->execute([$email, $username]);
+        
+        if ($stmt->rowCount() > 0) {
+            $error_message = "Username or email already exists!";
+        } else {
+            $hashed_password = password_hash($password, PASSWORD_DEFAULT);
+            $stmt = $conn->prepare("INSERT INTO admin_details (admin_username, email, password) VALUES (?, ?, ?)");
+            
+            if ($stmt->execute([$username, $email, $hashed_password])) {
+                $success_message = "Account created successfully! Please login.";
+            } else {
+                $error_message = "Error creating account. Please try again.";
+            }
+        }
     }
-}
-
-// Logout Logic
-if (isset($_GET['logout'])) {
-    session_destroy();
-    header("Location: admin_portal.php");
-    exit();
 }
 ?>
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>School Admin Portal</title>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <title>Admin Login - Mawego TTC</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
-        :root {
-            --primary-color: #4c6ef5;
-            --secondary-color: #7048e8;
-            --accent-color: #00c9ff;
-            --glow-color: #7048e8;
-            --light-color: #ecf0f1;
-            --dark-color: #2c3e50;
-            --success-color: #00d68f;
-            --warning-color: #f39c12;
-            --error-color: #ff3d71;
-        }
-        
-        @keyframes gradientBG {
-            0% { background-position: 0% 50%; }
-            50% { background-position: 100% 50%; }
-            100% { background-position: 0% 50%; }
-        }
-        
-        @keyframes pulse {
-            0% { box-shadow: 0 0 0 0 rgba(76, 110, 245, 0.7); }
-            70% { box-shadow: 0 0 0 10px rgba(76, 110, 245, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(76, 110, 245, 0); }
-        }
-        
-        @keyframes float {
-            0% { transform: translateY(0px); }
-            50% { transform: translateY(-8px); }
-            100% { transform: translateY(0px); }
-        }
-        
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
         }
-        
+
+        @keyframes gradientBG {
+            0% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 0% 50%; }
+        }
+
+        @keyframes float {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-15px); }
+            100% { transform: translateY(0px); }
+        }
+
+        @keyframes slideInLeft {
+            from {
+                opacity: 0;
+                transform: translateX(-50px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        @keyframes slideInRight {
+            from {
+                opacity: 0;
+                transform: translateX(50px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
         body {
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(-45deg, #2b5876, #4e4376, #2c3e50, #4834d4);
+            background: linear-gradient(-45deg, #27ae60, #229954, #52be80, #1abc9c);
             background-size: 400% 400%;
             animation: gradientBG 15s ease infinite;
             min-height: 100vh;
@@ -121,423 +117,435 @@ if (isset($_GET['logout'])) {
             align-items: center;
             padding: 20px;
         }
-        
-        .container {
+
+        .login-container {
             width: 100%;
-            max-width: 450px;
-            background: rgba(255, 255, 255, 0.9);
-            backdrop-filter: blur(10px);
+            max-width: 1100px;
+            background: white;
             border-radius: 20px;
-            box-shadow: 
-                0 15px 35px rgba(0, 0, 0, 0.2),
-                0 0 25px rgba(112, 72, 232, 0.4),
-                inset 0 0 10px rgba(255, 255, 255, 0.6);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
             overflow: hidden;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            animation: slideInLeft 0.8s ease;
+        }
+
+        /* Image Section */
+        .image-section {
+            background: linear-gradient(135deg, #27ae60 0%, #229954 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 60px 40px;
             position: relative;
-            transition: all 0.5s ease;
-        }
-        
-        .container:hover {
-            transform: translateY(-5px);
-            box-shadow: 
-                0 20px 40px rgba(0, 0, 0, 0.3),
-                0 0 30px rgba(112, 72, 232, 0.6),
-                inset 0 0 15px rgba(255, 255, 255, 0.8);
-        }
-        
-        .header {
-            background: linear-gradient(120deg, var(--primary-color), var(--secondary-color));
-            padding: 30px 20px;
-            text-align: center;
+            overflow: hidden;
             color: white;
-            position: relative;
-            overflow: hidden;
         }
-        
-        .header::before {
+
+        .image-section::before {
             content: '';
             position: absolute;
-            top: -50%;
-            left: -50%;
-            width: 200%;
-            height: 200%;
-            background: radial-gradient(circle, rgba(255,255,255,0.3) 0%, rgba(255,255,255,0) 60%);
-            transform: rotate(30deg);
-            pointer-events: none;
-        }
-        
-        .school-logo {
-            font-size: 50px;
-            margin-bottom: 15px;
-            animation: float 3s ease-in-out infinite;
-            text-shadow: 0 0 10px rgba(255, 255, 255, 0.7);
-            position: relative;
-        }
-        
-        .school-logo::after {
-            content: '';
-            position: absolute;
-            width: 60px;
-            height: 60px;
+            width: 400px;
+            height: 400px;
+            background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, rgba(255,255,255,0) 70%);
             border-radius: 50%;
-            background: radial-gradient(circle, rgba(255,255,255,0.8) 0%, rgba(255,255,255,0) 70%);
-            top: 50%;
-            left: 50%;
-            transform: translate(-50%, -50%);
-            z-index: -1;
+            top: -100px;
+            right: -100px;
+            animation: float 8s ease-in-out infinite;
         }
-        
-        h2 {
+
+        .image-section::after {
+            content: '';
+            position: absolute;
+            width: 300px;
+            height: 300px;
+            background: radial-gradient(circle, rgba(255,255,255,0.08) 0%, rgba(255,255,255,0) 70%);
+            border-radius: 50%;
+            bottom: -80px;
+            left: -80px;
+            animation: float 10s ease-in-out infinite reverse;
+        }
+
+        .image-content {
+            position: relative;
+            z-index: 2;
+            text-align: center;
+            animation: slideInRight 1s ease;
+        }
+
+        .admin-icon {
+            font-size: 100px;
+            margin-bottom: 30px;
+            animation: float 4s ease-in-out infinite;
+            text-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+
+        .image-content h2 {
             font-size: 32px;
             font-weight: 700;
-            margin-bottom: 5px;
-            text-shadow: 0 0 15px rgba(0, 0, 0, 0.2);
-            letter-spacing: 1px;
+            margin-bottom: 15px;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
         }
-        
-        .subheading {
+
+        .image-content p {
             font-size: 16px;
-            opacity: 0.9;
-            font-weight: 500;
-            letter-spacing: 0.5px;
+            opacity: 0.95;
+            line-height: 1.8;
+            margin-bottom: 30px;
+            text-shadow: 0 1px 5px rgba(0, 0, 0, 0.1);
         }
-        
-        .form-container {
-            padding: 35px 30px;
-            position: relative;
-            z-index: 1;
+
+        .features {
+            text-align: left;
+            margin-top: 40px;
         }
-        
+
+        .feature-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 15px;
+            font-size: 14px;
+        }
+
+        .feature-item i {
+            width: 30px;
+            height: 30px;
+            background: rgba(255,255,255,0.2);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-right: 12px;
+            font-size: 14px;
+        }
+
+        /* Form Section */
+        .form-section {
+            padding: 60px 50px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            animation: slideInLeft 1s ease;
+        }
+
+        .form-header {
+            margin-bottom: 40px;
+        }
+
+        .form-header h1 {
+            font-size: 28px;
+            color: #2c3e50;
+            margin-bottom: 10px;
+            font-weight: 700;
+        }
+
+        .form-header p {
+            color: #7f8c8d;
+            font-size: 14px;
+        }
+
+        .alert {
+            padding: 15px 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 14px;
+            animation: slideInLeft 0.5s ease;
+        }
+
+        .alert-error {
+            background-color: #fee;
+            color: #c33;
+            border-left: 4px solid #c33;
+        }
+
+        .alert-success {
+            background-color: #efe;
+            color: #3c3;
+            border-left: 4px solid #3c3;
+        }
+
         .form-group {
-            margin-bottom: 24px;
+            margin-bottom: 20px;
             position: relative;
         }
-        
+
         .form-group label {
             display: block;
-            margin-bottom: 10px;
+            margin-bottom: 8px;
+            color: #2c3e50;
             font-weight: 600;
-            color: var(--dark-color);
             font-size: 14px;
-            letter-spacing: 0.5px;
-            text-transform: uppercase;
         }
-        
+
         .form-group input {
             width: 100%;
-            padding: 16px 16px 16px 50px;
-            border: 2px solid rgba(76, 110, 245, 0.3);
-            border-radius: 12px;
-            font-size: 16px;
+            padding: 14px 16px 14px 45px;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            font-size: 14px;
             transition: all 0.3s ease;
-            background: rgba(255, 255, 255, 0.9);
-            color: #2c3e50;
+            background: #f8f9fa;
         }
-        
+
         .form-group input:focus {
-            border-color: var(--primary-color);
-            box-shadow: 
-                0 0 0 4px rgba(76, 110, 245, 0.2),
-                0 0 15px rgba(76, 110, 245, 0.3);
             outline: none;
-            background: #fff;
+            border-color: #27ae60;
+            background: white;
+            box-shadow: 0 0 0 4px rgba(39, 174, 96, 0.1);
         }
-        
+
         .form-group i {
             position: absolute;
-            left: 18px;
-            top: 47px;
-            color: var(--primary-color);
-            font-size: 18px;
-            transition: all 0.3s ease;
+            left: 16px;
+            top: 42px;
+            color: #27ae60;
+            font-size: 16px;
         }
-        
-        .form-group input:focus + i {
-            color: var(--secondary-color);
-            transform: scale(1.1);
-        }
-        
-        .btn {
+
+        .form-btn {
             width: 100%;
-            padding: 16px;
-            background: linear-gradient(45deg, var(--primary-color), var(--secondary-color));
+            padding: 14px;
+            background: linear-gradient(135deg, #27ae60 0%, #229954 100%);
             color: white;
             border: none;
-            border-radius: 12px;
+            border-radius: 10px;
             font-size: 16px;
             font-weight: 600;
             cursor: pointer;
             transition: all 0.3s ease;
-            margin-top: 15px;
-            position: relative;
-            overflow: hidden;
+            margin-top: 10px;
             text-transform: uppercase;
-            letter-spacing: 1px;
-            box-shadow: 
-                0 4px 15px rgba(76, 110, 245, 0.4),
-                0 0 0 0 rgba(76, 110, 245, 0.8);
-            animation: pulse 2s infinite;
+            letter-spacing: 0.5px;
+            box-shadow: 0 4px 15px rgba(39, 174, 96, 0.4);
         }
-        
-        .btn:hover {
-            transform: translateY(-3px);
-            box-shadow: 
-                0 8px 25px rgba(76, 110, 245, 0.5),
-                0 0 0 0 rgba(76, 110, 245, 0);
-            animation: none;
+
+        .form-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(39, 174, 96, 0.6);
         }
-        
-        .btn::before {
-            content: '';
-            position: absolute;
-            top: -50%;
-            left: -50%;
-            width: 200%;
-            height: 200%;
-            background: radial-gradient(circle, rgba(255,255,255,0.3) 0%, rgba(255,255,255,0) 70%);
-            transform: rotate(30deg);
-            transition: all 0.8s ease;
-            opacity: 0;
+
+        .form-btn:active {
+            transform: translateY(0);
         }
-        
-        .btn:hover::before {
-            opacity: 1;
-            transform: rotate(0deg);
-        }
-        
-        .toggle-container {
+
+        .toggle-form {
             text-align: center;
             margin-top: 25px;
             padding-top: 20px;
-            border-top: 1px solid rgba(76, 110, 245, 0.2);
-        }
-        
-        .toggle-text {
-            color: var(--dark-color);
+            border-top: 1px solid #e0e0e0;
+            color: #7f8c8d;
             font-size: 14px;
         }
-        
-        .toggle-btn {
-            color: var(--primary-color);
-            font-weight: 700;
+
+        .toggle-form a {
+            color: #27ae60;
+            font-weight: 600;
             cursor: pointer;
+            text-decoration: none;
             transition: all 0.3s ease;
-            display: inline-block;
-            margin-left: 5px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            position: relative;
         }
-        
-        .toggle-btn::after {
-            content: '';
-            position: absolute;
-            width: 100%;
-            height: 2px;
-            background: linear-gradient(to right, var(--primary-color), var(--secondary-color));
-            left: 0;
-            bottom: -2px;
-            transform: scaleX(0);
-            transform-origin: right;
-            transition: transform 0.4s ease;
+
+        .toggle-form a:hover {
+            color: #229954;
+            text-decoration: underline;
         }
-        
-        .toggle-btn:hover {
-            color: var(--secondary-color);
-            text-shadow: 0 0 5px rgba(76, 110, 245, 0.5);
+
+        .form-container {
+            display: none;
         }
-        
-        .toggle-btn:hover::after {
-            transform: scaleX(1);
-            transform-origin: left;
+
+        .form-container.active {
+            display: block;
         }
-        
-        .alert {
-            padding: 15px;
-            margin-bottom: 25px;
-            border-radius: 10px;
-            font-weight: 500;
-            position: relative;
-            overflow: hidden;
-        }
-        
-        .alert-success {
-            background-color: rgba(0, 214, 143, 0.15);
-            color: var(--success-color);
-            border-left: 4px solid var(--success-color);
-            box-shadow: 0 4px 15px rgba(0, 214, 143, 0.2);
-        }
-        
-        .alert-error {
-            background-color: rgba(255, 61, 113, 0.15);
-            color: var(--error-color);
-            border-left: 4px solid var(--error-color);
-            box-shadow: 0 4px 15px rgba(255, 61, 113, 0.2);
-        }
-        
-        /* Glowing effects */
-        .glow-container {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            pointer-events: none;
-            z-index: -1;
-        }
-        
-        .glow {
-            position: absolute;
-            width: 150px;
-            height: 150px;
-            border-radius: 50%;
-            background: radial-gradient(circle, rgba(76, 110, 245, 0.4) 0%, rgba(76, 110, 245, 0) 70%);
-            filter: blur(15px);
-        }
-        
-        .glow:nth-child(1) {
-            top: -50px;
-            left: -50px;
-            background: radial-gradient(circle, rgba(112, 72, 232, 0.4) 0%, rgba(112, 72, 232, 0) 70%);
-            animation: float 4s ease-in-out infinite;
-        }
-        
-        .glow:nth-child(2) {
-            top: 50%;
-            right: -50px;
-            background: radial-gradient(circle, rgba(0, 201, 255, 0.4) 0%, rgba(0, 201, 255, 0) 70%);
-            animation: float 6s ease-in-out infinite reverse;
-        }
-        
-        .glow:nth-child(3) {
-            bottom: -50px;
-            left: 50%;
-            background: radial-gradient(circle, rgba(76, 110, 245, 0.4) 0%, rgba(76, 110, 245, 0) 70%);
-            animation: float 5s ease-in-out infinite 1s;
-        }
-        
-        @media (max-width: 500px) {
-            .container {
-                border-radius: 15px;
+
+        @media (max-width: 768px) {
+            .login-container {
+                grid-template-columns: 1fr;
             }
-            
-            .header {
-                padding: 25px 20px;
+
+            .image-section {
+                display: none;
             }
-            
-            .form-container {
-                padding: 25px;
+
+            .form-section {
+                padding: 40px 30px;
             }
-            
-            .school-logo {
-                font-size: 40px;
-            }
-            
-            h2 {
-                font-size: 28px;
+
+            .form-header h1 {
+                font-size: 24px;
             }
         }
     </style>
 </head>
 <body>
 
-<div class="container">
-    <div class="glow-container">
-        <div class="glow"></div>
-        <div class="glow"></div>
-        <div class="glow"></div>
-    </div>
-    
-    <div class="header">
-        <div class="school-logo">
-            <i class="fas fa-graduation-cap"></i>
+<div class="login-container">
+    <!-- Image Section -->
+    <div class="image-section">
+        <div class="image-content">
+            <div class="admin-icon">
+                <i class="fas fa-shield-alt"></i>
+            </div>
+            <h2>Admin Portal</h2>
+            <p>Manage your E-Learning platform with ease and efficiency</p>
+            
+            <div class="features">
+                <div class="feature-item">
+                    <i class="fas fa-check"></i>
+                    <span>Secure Access</span>
+                </div>
+                <div class="feature-item">
+                    <i class="fas fa-check"></i>
+                    <span>Student Management</span>
+                </div>
+                <div class="feature-item">
+                    <i class="fas fa-check"></i>
+                    <span>Course Administration</span>
+                </div>
+                <div class="feature-item">
+                    <i class="fas fa-check"></i>
+                    <span>Real-time Analytics</span>
+                </div>
+                <div class="feature-item">
+                    <i class="fas fa-check"></i>
+                    <span>24/7 Support</span>
+                </div>
+            </div>
         </div>
-        <h2 id="form-title">Admin Portal</h2>
-        <div class="subheading">E-Learning Management System</div>
     </div>
-    
-    <div class="form-container">
-        <!-- Alert for messages -->
-        <?php if (isset($error_message)): ?>
-            <div class="alert alert-error">
-                <i class="fas fa-exclamation-circle"></i> <?php echo $error_message; ?>
-            </div>
-        <?php endif; ?>
-        
-        <?php if (isset($success_message)): ?>
-            <div class="alert alert-success">
-                <i class="fas fa-check-circle"></i> <?php echo $success_message; ?>
-            </div>
-        <?php endif; ?>
-        
+
+    <!-- Form Section -->
+    <div class="form-section">
         <!-- Login Form -->
-        <form method="POST" action="admin_dashboard.php" id="login-form">
-            <div class="form-group">
-                <label for="identifier">Username or Email</label>
-                <input type="text" id="identifier" name="identifier" placeholder="Enter your username or email" required>
-                <i class="fas fa-user"></i>
+        <div class="form-container active" id="login-form">
+            <div class="form-header">
+                <h1>Welcome Back</h1>
+                <p>Sign in to your admin account</p>
             </div>
-            
-            <div class="form-group">
-                <label for="login-password">Password</label>
-                <input type="password" id="login-password" name="password" placeholder="Enter your password" required>
-                <i class="fas fa-lock"></i>
+
+            <?php if (!empty($error_message)): ?>
+                <div class="alert alert-error">
+                    <i class="fas fa-exclamation-circle"></i>
+                    <?php echo htmlspecialchars($error_message); ?>
+                </div>
+            <?php endif; ?>
+
+            <?php if (!empty($success_message)): ?>
+                <div class="alert alert-success">
+                    <i class="fas fa-check-circle"></i>
+                    <?php echo htmlspecialchars($success_message); ?>
+                </div>
+            <?php endif; ?>
+
+            <form method="POST" action="">
+                <div class="form-group">
+                    <label for="login-identifier">Username or Email</label>
+                    <input type="text" id="login-identifier" name="identifier" placeholder="Enter your username or email" required>
+                    <i class="fas fa-user"></i>
+                </div>
+
+                <div class="form-group">
+                    <label for="login-password">Password</label>
+                    <input type="password" id="login-password" name="password" placeholder="Enter your password" required>
+                    <i class="fas fa-lock"></i>
+                    <i class="fas fa-eye toggle-password" onclick="togglePasswordVisibility('login-password')" style="cursor: pointer; right: 16px; left: auto;"></i>
+                </div>
+
+                <button type="submit" name="login" class="form-btn">
+                    <i class="fas fa-sign-in-alt"></i> Sign In
+                </button>
+            </form>
+
+            <div class="toggle-form">
+                Don't have an account? <a onclick="toggleForms()">Create one</a>
             </div>
-            
-            <button type="submit" name="login" class="btn">
-                <i class="fas fa-sign-in-alt"></i> Login
-            </button>
-        </form>
-        
+        </div>
+
         <!-- Signup Form -->
-        <form method="POST" action="admin_dashboard.php" id="signup-form" style="display: none;">
-            <div class="form-group">
-                <label for="username">Username</label>
-                <input type="text" id="username" name="username" placeholder="Choose a username" required>
-                <i class="fas fa-user"></i>
+        <div class="form-container" id="signup-form">
+            <div class="form-header">
+                <h1>Create Account</h1>
+                <p>Register as a new admin</p>
             </div>
-            
-            <div class="form-group">
-                <label for="email">Email</label>
-                <input type="email" id="email" name="email" placeholder="Enter your email address" required>
-                <i class="fas fa-envelope"></i>
+
+            <?php if (!empty($error_message) && isset($_POST['signup'])): ?>
+                <div class="alert alert-error">
+                    <i class="fas fa-exclamation-circle"></i>
+                    <?php echo htmlspecialchars($error_message); ?>
+                </div>
+            <?php endif; ?>
+
+            <?php if (!empty($success_message) && isset($_POST['signup'])): ?>
+                <div class="alert alert-success">
+                    <i class="fas fa-check-circle"></i>
+                    <?php echo htmlspecialchars($success_message); ?>
+                </div>
+            <?php endif; ?>
+
+            <form method="POST" action="">
+                <div class="form-group">
+                    <label for="signup-username">Username</label>
+                    <input type="text" id="signup-username" name="username" placeholder="Choose a username" required>
+                    <i class="fas fa-user"></i>
+                </div>
+
+                <div class="form-group">
+                    <label for="signup-email">Email Address</label>
+                    <input type="email" id="signup-email" name="email" placeholder="Enter your email" required>
+                    <i class="fas fa-envelope"></i>
+                </div>
+
+                <div class="form-group">
+                    <label for="signup-password">Password</label>
+                    <input type="password" id="signup-password" name="password" placeholder="Create a password" required>
+                    <i class="fas fa-lock"></i>
+                    <i class="fas fa-eye toggle-password" onclick="togglePasswordVisibility('signup-password')" style="cursor: pointer; right: 16px; left: auto;"></i>
+                </div>
+
+                <div class="form-group">
+                    <label for="signup-confirm">Confirm Password</label>
+                    <input type="password" id="signup-confirm" name="confirm_password" placeholder="Confirm your password" required>
+                    <i class="fas fa-lock"></i>
+                    <i class="fas fa-eye toggle-password" onclick="togglePasswordVisibility('signup-confirm')" style="cursor: pointer; right: 16px; left: auto;"></i>
+                </div>
+
+                <button type="submit" name="signup" class="form-btn">
+                    <i class="fas fa-user-plus"></i> Create Account
+                </button>
+            </form>
+
+            <div class="toggle-form">
+                Already have an account? <a onclick="toggleForms()">Sign In</a>
             </div>
-            
-            <div class="form-group">
-                <label for="signup-password">Password</label>
-                <input type="password" id="signup-password" name="password" placeholder="Create a password" required>
-                <i class="fas fa-lock"></i>
-            </div>
-            
-            <button type="submit" name="signup" class="btn">
-                <i class="fas fa-user-plus"></i> Create Account
-            </button>
-        </form>
-        
-        <div class="toggle-container">
-            <span class="toggle-text">Don't have an account?</span>
-            <span class="toggle-btn" onclick="toggleForms()">Sign Up</span>
         </div>
     </div>
 </div>
 
 <script>
     function toggleForms() {
-        const loginForm = document.getElementById("login-form");
-        const signupForm = document.getElementById("signup-form");
-        const toggleText = document.querySelector(".toggle-text");
-        const toggleBtn = document.querySelector(".toggle-btn");
+        const loginForm = document.getElementById('login-form');
+        const signupForm = document.getElementById('signup-form');
 
-        if (loginForm.style.display === "none") {
-            loginForm.style.display = "block";
-            signupForm.style.display = "none";
-            toggleText.innerText = "Don't have an account?";
-            toggleBtn.innerText = "Sign Up";
+        loginForm.classList.toggle('active');
+        signupForm.classList.toggle('active');
+    }
+
+    function togglePasswordVisibility(fieldId) {
+        const field = document.getElementById(fieldId);
+        const icon = event.target;
+        
+        if (field.type === 'password') {
+            field.type = 'text';
+            icon.classList.remove('fa-eye');
+            icon.classList.add('fa-eye-slash');
         } else {
-            loginForm.style.display = "none";
-            signupForm.style.display = "block";
-            toggleText.innerText = "Already have an account?";
-            toggleBtn.innerText = "Login";
+            field.type = 'password';
+            icon.classList.remove('fa-eye-slash');
+            icon.classList.add('fa-eye');
         }
     }
 </script>
